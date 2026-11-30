@@ -238,7 +238,10 @@ static void io_write(void *ud, uint16_t port, uint8_t v)
 
     switch (p & 0xE0) {
     case 0x20:
-        if (p == 0x3F) {
+        /* The ADAM decodes only A5-A7 here: $20-$3F all reach AdamNet's
+         * control, as $60-$7F do the memory map below (the U.K. ADAM
+         * Subscribers' Cartsoft disks switch the map through $78). */
+        if (p == 0x3F || !c->cv) {
             uint8_t was = c->net_ctrl;
             c->net_ctrl = v;
             if ((was & 1) && !(v & 1))
@@ -262,8 +265,8 @@ static void io_write(void *ud, uint16_t port, uint8_t v)
         }
         break;
     case 0x60:
-        if (p != 0x7F) break;
         if (c->cv) {
+            if (p != 0x7F) break;
             /* On a ColecoVision, $7F is the Super Game Module's BIOS/RAM
              * switch: bit 1 clear maps SGM RAM over the BIOS.
              *

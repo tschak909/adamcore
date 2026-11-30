@@ -255,6 +255,25 @@ int main(void)
           adamcore_peek(c, 0x6000) == 0x5A && adamcore_peek(c, 0x7000) == 0xC3);
     adamcore_destroy(c);
 
+    /* ---- port decode: an ADAM decodes $60-$7F (and $20-$3F) as a block -- */
+    printf("ADAM port decode:\n");
+    memset(wp, 0x11, sizeof wp);    /* SmartWriter's ROM: a second pattern */
+    c = make(ADAMCORE_MACHINE_ADAM, 0);
+    if (!c) { fprintf(stderr, "create failed\n"); return 1; }
+    adamcore_request_reset(c, 1);   /* game mode: OS7 low, RAM at $6000 */
+    adamcore_run_frame(c);
+    out_port(c, 0x7F, 0x01);        /* lower 32K: intrinsic RAM */
+    adamcore_poke(c, 0x0100, 0x77);
+    check("$7F=1 puts RAM low", adamcore_peek(c, 0x0100) == 0x77);
+    out_port(c, 0x78, 0x03);        /* as the Cartsoft disks do: OS7 + RAM */
+    check("$78 reaches the memory map too", adamcore_peek(c, 0x0100) == 0xA5);
+    adamcore_destroy(c);
+    c = make(ADAMCORE_MACHINE_CV, 0);
+    if (!c) { fprintf(stderr, "create failed\n"); return 1; }
+    out_port(c, 0x78, 0x01);
+    check("a ColecoVision ignores $78", adamcore_peek(c, 0x0000) == 0xA5);
+    adamcore_destroy(c);
+
     if (failures) {
         fprintf(stderr, "\nsgm_test: %d failure(s)\n", failures);
         return 1;

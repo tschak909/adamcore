@@ -182,12 +182,13 @@ static uint8_t controller_read(adamcore *c, int portno)
 
 /* Is an Opcode Super Game Module fitted and answering?
  *
- * Gated on how the machine was CREATED, never on game_mode: any mode-1 reset
- * sets game_mode, an ADAM user pressing game reset included, and an ADAM must
- * not sprout an SGM. */
+ * Gated on the configuration, never on game_mode. An ADAM takes one too: its
+ * memory is the ADAM's own (the map at $7F already does what the SGM's
+ * does), so on an ADAM it adds only the AY, which games that need an SGM
+ * (Adventure Island) look for. */
 static int sgm_live(const adamcore *c)
 {
-    return c->cv && c->cfg.sgm;
+    return c->cfg.sgm;
 }
 
 /* Port $52 reads the AY's register file. Served from the emulator-thread
@@ -403,8 +404,8 @@ adamcore *adamcore_create(const adamcore_config *cfg)
     palette_build(cfg->palette, c->palette_rgb);
     psg_reset(&c->snd, ADAM_CPU_CLOCK,
               (uint32_t)(cfg->audio_rate > 0 ? cfg->audio_rate : 44100),
-              /* the AY joins only on a ColecoVision with an SGM fitted */
-              c->cv && cfg->sgm);
+              /* the AY joins with an SGM fitted (see sgm_live) */
+              cfg->sgm);
     sn_reset(&c->sn_mirror);
     adamnet_init(&c->an, c);
 
