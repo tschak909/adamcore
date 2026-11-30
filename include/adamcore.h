@@ -127,6 +127,34 @@ void adamcore_set_cart_ops(adamcore *c, const adamcore_cart_ops *ops, void *ud);
  * reset -- because a swap can land while the console is mid-instruction. */
 int adamcore_cart_insert(adamcore *c, const uint8_t *image, uint32_t size);
 
+/* ---- block devices on the host --------------------------------------------
+ * Disk drives (AdamNet nodes 4-7) and data pack drives (node 8) served from
+ * the host's own images, for a host that has no FujiNet. A node the host
+ * serves never goes over BoIP.
+ *
+ * Blocks are 1K. Each call names the node (4-8) and returns the drive's
+ * status code: ADAMCORE_BLOCK_OK, or one of the errors below, which EOS reads
+ * from the DCB's NODE_TYPE byte. status() returning ADAMCORE_BLOCK_NO_DRIVE
+ * means the host has no drive at that node: it is left to BoIP, or answers
+ * nothing, as an empty address does. Called on the emulation thread, inside
+ * the frame. */
+#define ADAMCORE_BLOCK_SIZE      1024
+#define ADAMCORE_BLOCK_OK        0
+#define ADAMCORE_BLOCK_BAD_BLOCK 1 /* the block can't be read (checksum) */
+#define ADAMCORE_BLOCK_NO_BLOCK  2 /* no such block on the medium */
+#define ADAMCORE_BLOCK_NO_MEDIA  3 /* the drive is empty */
+#define ADAMCORE_BLOCK_NO_DRIVE  4
+
+typedef struct {
+    int (*status)(void *ud, int node);
+    int (*read)(void *ud, int node, uint32_t block, uint8_t *buf);
+    int (*write)(void *ud, int node, uint32_t block, const uint8_t *buf);
+} adamcore_block_ops;
+
+/* Installs (or, with ops = NULL, removes) the host's block devices. */
+void adamcore_set_block_ops(adamcore *c, const adamcore_block_ops *ops,
+                            void *ud);
+
 /* Create loads the ROMs and, if configured, opens the BoIP listener.
  * Returns NULL on failure (missing/short ROM, socket error). */
 adamcore *adamcore_create(const adamcore_config *cfg);

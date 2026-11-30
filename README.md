@@ -26,8 +26,12 @@ app; a small Linux CLI runner lives in `cli/` for development and testing.
   [FujiNet](https://fujinet.online/) (fujinet-pc built for the ADAM target);
   a host can watch the wire both ways with `adamcore_set_boip_trace`
 
-Out of scope (v1): local disk/tape images, printer, IDE, snapshots.
-Storage is expected to be served by FujiNet over BoIP.
+- Host-served block devices (`adamcore_set_block_ops`): the host can serve
+  AdamNet's disk drives (nodes 4-7) and data pack drive (node 8) from its
+  own images; a node the host declines still goes to FujiNet over BoIP
+
+Out of scope (v1): printer, IDE, snapshots. Storage is served by the host
+(above) or by FujiNet over BoIP.
 
 ## Provenance
 

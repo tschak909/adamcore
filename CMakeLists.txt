@@ -59,6 +59,11 @@ target_include_directories(boip_listen_addr_test PRIVATE src)
 target_link_libraries(boip_listen_addr_test adamcore)
 add_test(NAME boip_listen_addr COMMAND boip_listen_addr_test)
 
+add_executable(block_ops_test tests/adamnet/block_ops_test.c)
+target_include_directories(block_ops_test PRIVATE src)
+target_link_libraries(block_ops_test adamcore)
+add_test(NAME block_ops COMMAND block_ops_test)
+
 add_executable(cart_ops_test tests/machine/cart_ops_test.c)
 target_link_libraries(cart_ops_test adamcore)
 add_test(NAME cart_ops COMMAND cart_ops_test)
