@@ -227,6 +227,34 @@ int main(void)
           adamcore_peek(c, 0x6000) == 0x5A && adamcore_peek(c, 0x7000) == 0xC3);
     adamcore_destroy(c);
 
+    /* ---- ADAM with an SGM: the AY only --------------------------------- */
+    printf("ADAM with an SGM fitted:\n");
+    /* In game mode, so the test's IN/OUT code at $6000 lands in RAM (at
+     * power-on an ADAM has SmartWriter's ROM there). */
+    c = make(ADAMCORE_MACHINE_ADAM, 0);
+    if (!c) { fprintf(stderr, "create failed\n"); return 1; }
+    adamcore_request_reset(c, 1);
+    adamcore_run_frame(c);
+    check("no SGM: $52 reads $FF on an ADAM", in_port(c, 0x52) == 0xFF);
+    adamcore_destroy(c);
+    c = make(ADAMCORE_MACHINE_ADAM, 1);
+    if (!c) { fprintf(stderr, "create failed\n"); return 1; }
+    adamcore_request_reset(c, 1);
+    adamcore_run_frame(c);
+    out_port(c, 0x50, 0x02);
+    out_port(c, 0x51, 0x5A);
+    check("SGM: the AY round trips through $50/$51/$52 on an ADAM",
+          in_port(c, 0x52) == 0x5A);
+    adamcore_run_frame(c);
+    adamcore_run_frame(c);
+    check("SGM: the ADAM's own RAM is still at $2000 (no SGM RAM gate)",
+          rw(c, 0x2000, 0x11) == 0x11);
+    adamcore_poke(c, 0x6000, 0x5A);
+    adamcore_poke(c, 0x7000, 0xC3);
+    check("SGM: still no 1K mirror on an ADAM",
+          adamcore_peek(c, 0x6000) == 0x5A && adamcore_peek(c, 0x7000) == 0xC3);
+    adamcore_destroy(c);
+
     if (failures) {
         fprintf(stderr, "\nsgm_test: %d failure(s)\n", failures);
         return 1;
