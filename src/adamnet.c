@@ -43,6 +43,7 @@ enum {
     CMD_READ = 4,
 
     ST_OK = 0x80,
+    ST_NAK = 0x8C,
     ST_TIMEOUT = 0x9B
 };
 
@@ -84,9 +85,8 @@ static void keyboard_dispatch(adamnet *an, uint16_t d, uint8_t cmd)
         m[(uint16_t)(d + 0)] = ST_OK;
         break;
     case CMD_READ: {
-        /* Completes only when a key is available; stays pending
-         * otherwise, exactly like the real master polling the
-         * keyboard node. */
+        /* Completes with the keys there are, or a NAK when there are
+         * none (below). */
         if (key_available(an)) {
             uint16_t buf =
                 (uint16_t)(m[(uint16_t)(d + 1)] | (m[(uint16_t)(d + 2)] << 8));
@@ -99,6 +99,12 @@ static void keyboard_dispatch(adamnet *an, uint16_t d, uint8_t cmd)
             m[(uint16_t)(d + 3)] = (uint8_t)n; /* transferred length */
             m[(uint16_t)(d + 4)] = (uint8_t)(n >> 8);
             m[(uint16_t)(d + 0)] = ST_OK;
+        } else {
+            /* No key: the keyboard NAKs, as boip.c's ST_NAK reports a
+             * FujiNet device's. EOS asks again; ADAMLink II waits for this
+             * answer (with the read left pending it showed nothing until a
+             * key was pressed). */
+            m[(uint16_t)(d + 0)] = ST_NAK;
         }
         break;
     }
