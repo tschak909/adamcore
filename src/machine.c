@@ -182,12 +182,13 @@ static uint8_t controller_read(adamcore *c, int portno)
 
 /* Is an Opcode Super Game Module fitted and answering?
  *
- * Gated on how the machine was CREATED, never on game_mode: any mode-1 reset
- * sets game_mode, an ADAM user pressing game reset included, and an ADAM must
- * not sprout an SGM. */
+ * Gated on the configuration, never on game_mode. An ADAM takes one too: its
+ * memory is the ADAM's own (the map at $7F already does what the SGM's
+ * does), so on an ADAM it adds only the AY, which games that need an SGM
+ * (Adventure Island) look for. */
 static int sgm_live(const adamcore *c)
 {
-    return c->cv && c->cfg.sgm;
+    return c->cfg.sgm;
 }
 
 /* Port $52 reads the AY's register file. Served from the emulator-thread
@@ -237,7 +238,10 @@ static void io_write(void *ud, uint16_t port, uint8_t v)
 
     switch (p & 0xE0) {
     case 0x20:
-        if (p == 0x3F) {
+        /* The ADAM decodes only A5-A7 here: $20-$3F all reach AdamNet's
+         * control, as $60-$7F do the memory map below (the U.K. ADAM
+         * Subscribers' Cartsoft disks switch the map through $78). */
+        if (p == 0x3F || !c->cv) {
             uint8_t was = c->net_ctrl;
             c->net_ctrl = v;
             if ((was & 1) && !(v & 1))
@@ -261,8 +265,8 @@ static void io_write(void *ud, uint16_t port, uint8_t v)
         }
         break;
     case 0x60:
-        if (p != 0x7F) break;
         if (c->cv) {
+            if (p != 0x7F) break;
             /* On a ColecoVision, $7F is the Super Game Module's BIOS/RAM
              * switch: bit 1 clear maps SGM RAM over the BIOS.
              *
@@ -403,8 +407,8 @@ adamcore *adamcore_create(const adamcore_config *cfg)
     palette_build(cfg->palette, c->palette_rgb);
     psg_reset(&c->snd, ADAM_CPU_CLOCK,
               (uint32_t)(cfg->audio_rate > 0 ? cfg->audio_rate : 44100),
-              /* the AY joins only on a ColecoVision with an SGM fitted */
-              c->cv && cfg->sgm);
+              /* the AY joins with an SGM fitted (see sgm_live) */
+              cfg->sgm);
     sn_reset(&c->sn_mirror);
     adamnet_init(&c->an, c);
 

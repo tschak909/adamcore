@@ -43,6 +43,7 @@ enum {
     CMD_READ = 4,
 
     ST_OK = 0x80,
+    ST_NAK = 0x8C,
     ST_TIMEOUT = 0x9B
 };
 
@@ -84,9 +85,8 @@ static void keyboard_dispatch(adamnet *an, uint16_t d, uint8_t cmd)
         m[(uint16_t)(d + 0)] = ST_OK;
         break;
     case CMD_READ: {
-        /* Completes only when a key is available; stays pending
-         * otherwise, exactly like the real master polling the
-         * keyboard node. */
+        /* Completes with the keys there are, or a NAK when there are
+         * none (below). */
         if (key_available(an)) {
             uint16_t buf =
                 (uint16_t)(m[(uint16_t)(d + 1)] | (m[(uint16_t)(d + 2)] << 8));
@@ -99,6 +99,12 @@ static void keyboard_dispatch(adamnet *an, uint16_t d, uint8_t cmd)
             m[(uint16_t)(d + 3)] = (uint8_t)n; /* transferred length */
             m[(uint16_t)(d + 4)] = (uint8_t)(n >> 8);
             m[(uint16_t)(d + 0)] = ST_OK;
+        } else {
+            /* No key: the keyboard NAKs, as boip.c's ST_NAK reports a
+             * FujiNet device's. EOS asks again; ADAMLink II waits for this
+             * answer (with the read left pending it showed nothing until a
+             * key was pressed). */
+            m[(uint16_t)(d + 0)] = ST_NAK;
         }
         break;
     }
@@ -108,6 +114,98 @@ static void keyboard_dispatch(adamnet *an, uint16_t d, uint8_t cmd)
     default:
         break;
     }
+}
+
+/* ---- block devices on the host (4-8) -------------------------------------- */
+
+static int host_block_node(adamnet *an, uint8_t dev)
+{
+    return an->blk_ops && dev >= 4 && dev <= 8 &&
+           an->blk_ops->status(an->blk_ud, dev) != ADAMCORE_BLOCK_NO_DRIVE;
+}
+
+static void block_status_code(adamnet *an, uint16_t d, int code)
+{
+    uint8_t *m = ram(an);
+    /* As FujiNet's: the code in both nibbles, which EOS selects per unit. */
+    m[(uint16_t)(d + 20)] = (uint8_t)((code & 0x0F) | ((code & 0x0F) << 4));
+}
+
+/* The transfer's length: the DCB's, or a block when it gives none. */
+static uint16_t block_len(const uint8_t *m, uint16_t d)
+{
+    uint16_t len = (uint16_t)(m[(uint16_t)(d + 3)] | (m[(uint16_t)(d + 4)] << 8));
+    return (len == 0 || len > ADAMCORE_BLOCK_SIZE) ? ADAMCORE_BLOCK_SIZE : len;
+}
+
+static void block_dispatch(adamnet *an, uint16_t d, uint8_t cmd, uint8_t dev)
+{
+    uint8_t *m = ram(an);
+    uint8_t buf[ADAMCORE_BLOCK_SIZE];
+    uint32_t blk = (uint32_t)m[(uint16_t)(d + 5)] |
+                   ((uint32_t)m[(uint16_t)(d + 6)] << 8) |
+                   ((uint32_t)m[(uint16_t)(d + 7)] << 16) |
+                   ((uint32_t)m[(uint16_t)(d + 8)] << 24);
+    uint16_t addr = (uint16_t)(m[(uint16_t)(d + 1)] | (m[(uint16_t)(d + 2)] << 8));
+    uint16_t len, i;
+    int code;
+
+    switch (cmd) {
+    case CMD_STATUS:
+        code = an->blk_ops->status(an->blk_ud, dev);
+        m[(uint16_t)(d + 17)] = (uint8_t)(ADAMCORE_BLOCK_SIZE & 0xFF);
+        m[(uint16_t)(d + 18)] = (uint8_t)(ADAMCORE_BLOCK_SIZE >> 8);
+        m[(uint16_t)(d + 19)] = 1; /* a block device */
+        block_status_code(an, d, code);
+        m[(uint16_t)(d + 0)] = ST_OK;
+        break;
+    case CMD_SOFT_RESET:
+        an->blk_staged[dev] = 0;
+        m[(uint16_t)(d + 0)] = ST_OK;
+        break;
+    case CMD_READ:
+        /* A drive answers the first read of a block it isn't on with
+         * "busy", and the guest asks again (boip.c's block_read_busy()). */
+        if (!an->blk_staged[dev] || an->blk_block[dev] != blk) {
+            an->blk_staged[dev] = 1;
+            an->blk_block[dev] = blk;
+            m[(uint16_t)(d + 0)] = ST_TIMEOUT;
+            break;
+        }
+        code = an->blk_ops->read(an->blk_ud, dev, blk, buf);
+        block_status_code(an, d, code);
+        if (code != ADAMCORE_BLOCK_OK) {
+            m[(uint16_t)(d + 0)] = ST_TIMEOUT;
+            break;
+        }
+        len = block_len(m, d);
+        for (i = 0; i < len; i++) /* DMA wraps at 64K */
+            m[(uint16_t)(addr + i)] = buf[i];
+        m[(uint16_t)(d + 3)] = (uint8_t)len;
+        m[(uint16_t)(d + 4)] = (uint8_t)(len >> 8);
+        m[(uint16_t)(d + 0)] = ST_OK;
+        break;
+    case CMD_WRITE:
+        an->blk_staged[dev] = 0;
+        len = block_len(m, d);
+        memset(buf, 0, sizeof buf);
+        for (i = 0; i < len; i++)
+            buf[i] = m[(uint16_t)(addr + i)];
+        code = an->blk_ops->write(an->blk_ud, dev, blk, buf);
+        block_status_code(an, d, code);
+        m[(uint16_t)(d + 0)] = code == ADAMCORE_BLOCK_OK ? ST_OK : ST_TIMEOUT;
+        break;
+    default:
+        break;
+    }
+}
+
+void adamcore_set_block_ops(adamcore *c, const adamcore_block_ops *ops,
+                            void *ud)
+{
+    c->an.blk_ops = ops;
+    c->an.blk_ud = ud;
+    memset(c->an.blk_staged, 0, sizeof c->an.blk_staged);
 }
 
 /* ---- master scan ----------------------------------------------------------- */
@@ -230,6 +328,8 @@ void adamnet_scan(adamnet *an)
 
         if (dev == 0x01) {
             keyboard_dispatch(an, d, dcmd);
+        } else if (host_block_node(an, dev)) {
+            block_dispatch(an, d, dcmd, dev);
         } else if (an->link && boip_connected(an->link)) {
             boip_dispatch(an->link, an->mc, d, dcmd, dev);
         } else {

@@ -13,6 +13,8 @@
 
 #include <stdint.h>
 
+#include "adamcore.h"
+
 struct adamcore;
 
 typedef struct adamnet {
@@ -24,6 +26,13 @@ typedef struct adamnet {
 
     /* BoIP link state lives in boip.c */
     struct boip *link;
+
+    /* Block devices the host serves (adamcore_set_block_ops), and the block
+     * each one's head is on (see block_read_busy() in boip.c). */
+    const adamcore_block_ops *blk_ops;
+    void *blk_ud;
+    uint8_t blk_staged[16];
+    uint32_t blk_block[16];
 } adamnet;
 
 void adamnet_init(adamnet *an, struct adamcore *mc);

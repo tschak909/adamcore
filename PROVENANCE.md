@@ -107,4 +107,15 @@ Interoperability analysis of shipped firmware (not emulator source):
   This is behavioral analysis of the software adamcore must run — no
   emulator source was involved.
 
+Contributed from BMAdam (https://github.com/jhonnaker1/bmadam), and NOT
+clean-room -- recorded here so it can be judged, or dropped:
+
+- The ADAM's I/O port decode on A5-A7 (`io_write`: $20-$3F reach AdamNet's
+  control and $60-$7F the memory map, on an ADAM). The behaviour was found
+  black-box (the U.K. ADAM Subscribers' Cartsoft disks switch the map with
+  `OUT ($78),3`, and run in MAME but not here), but the decode itself was
+  taken from reading MAME's ADAM driver source (`src/mame/coleco/adam.cpp`,
+  `iorq_w`). The ADAM TRM's scanned schematics (Appendix 4) were too
+  degraded to confirm it from Coleco's own documents.
+
 This file is updated whenever a new reference is consulted.
