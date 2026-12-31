@@ -134,6 +134,15 @@ void adamcore_set_cart_ops(adamcore *c, const adamcore_cart_ops *ops, void *ud);
  * reset -- because a swap can land while the console is mid-instruction. */
 int adamcore_cart_insert(adamcore *c, const uint8_t *image, uint32_t size);
 
+/* The ADAM's expansion ROM, in its second slot: at $8000-$FFFF when a program sets
+ * bits 3 and 2 of port $7F to 01. The ADAM starts one whose first two bytes are $66
+ * and $99 at its third, before it looks for a disk or a data pack. Up to 32K, copied,
+ * and a shorter one repeated as a cartridge is; image = NULL or size = 0 takes it
+ * out, and the socket reads $FF. Nothing else is disturbed: reset the machine for it
+ * to start. Returns the size, or -1 if it is over 32K or for a ColecoVision, which
+ * has no such slot. */
+int adamcore_set_expansion_rom(adamcore *c, const uint8_t *image, uint32_t size);
+
 /* ---- a video chip on the host ----------------------------------------------
  * For a host that puts another video chip in the TMS9928A's place, such as the
  * F18A, which draws the picture as well.

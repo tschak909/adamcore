@@ -136,6 +136,10 @@ Interoperability analysis of shipped firmware (not emulator source):
   changed for big expanders, TDOS, AJM Software's RAM Test, PowerPAINT and Megadisk. That the
   port's decoder keeps no bank number itself comes from the programmable
   logic of the MIB238 and EXPAnDDR boards (https://github.com/epearsoe).
+- The expansion ROM (in the upper half of memory with bits 3 and 2 of port $7F
+  as 01) is in the ADAM Technical Reference Manual. That one is started at $8002 if
+  it begins with $66 $99 comes from SmartWriter's ROM, disassembled. Repeating one
+  shorter than 32K is a choice.
 - What is on an empty disk or data pack (`blank.c`) was seen by having
   SmartBASIC's INIT make them, and on an unused Coleco data pack, whose last
   block isn't counted as free. The disks' 5:1 interleave is FujiNet's (below).

@@ -100,7 +100,7 @@ static uint8_t mem_read_at(adamcore *c, uint16_t a, int commit)
     }
     switch ((c->mem_ctrl >> 2) & 3) {
     case 0: return c->ram[a];
-    case 1: return 0xFF; /* expansion ROM socket, unpopulated */
+    case 1: return c->xrom[a - 0x8000];
     case 2: return c->xram_bank ? c->xram_bank[a] : 0xFF;
     default:
         if (c->cart_ops)
@@ -142,6 +142,7 @@ static void mem_write_at(adamcore *c, uint16_t a, uint8_t v, int commit)
     }
     switch ((c->mem_ctrl >> 2) & 3) {
     case 0: c->ram[a] = v; break;
+    case 1: break; /* the expansion ROM, not the cartridge */
     case 2: if (c->xram_bank) c->xram_bank[a] = v; break;
     default:
         /* A cartridge device sees writes; a plain image does not. Reached
@@ -728,6 +729,7 @@ adamcore *adamcore_create(const adamcore_config *cfg)
     if (!c->xram)
         goto fail;
     c->xram_bank = c->xram;
+    memset(c->xrom, 0xFF, sizeof c->xrom);
 
     c->cpu.ud = c;
     c->cpu.mem_read = mem_read;
@@ -880,6 +882,11 @@ int adamcore_cart_insert(adamcore *c, const uint8_t *image, uint32_t size)
     if (n < 0) return -1;
     c->cart_size = n;
     return n;
+}
+
+int adamcore_set_expansion_rom(adamcore *c, const uint8_t *image, uint32_t size)
+{
+    return c->cv ? -1 : cart_fill(image, size, c->xrom);
 }
 
 uint8_t machine_mem_read(adamcore *c, uint16_t a)

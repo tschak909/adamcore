@@ -55,6 +55,7 @@ struct adamcore {
     uint8_t wp[0x8000];
     uint8_t cart[0x8000];
     int cart_size;
+    uint8_t xrom[0x8000]; /* the expansion ROM, $FF without one */
 
     /* Optional cartridge device owning the $8000-$FFFF window; when set it
      * supersedes cart[] entirely. See adamcore_cart_ops. */
